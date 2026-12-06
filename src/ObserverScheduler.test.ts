@@ -34,7 +34,6 @@ describe("ObserverScheduler", () => {
                 preEventCutoff: start - 2 * 60 * 60 * 1000,
                 end: start + 45 * 60 * 1000,
                 activeDurationMinutes: 45,
-                jumpGroupSize: 3,
                 shards: [
                     {
                         waveNumber: 1,

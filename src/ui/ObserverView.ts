@@ -171,6 +171,7 @@ export class ObserverView {
      */
     public unmount(): void {
         window.removeEventListener(UITrigger.SIGNAL_DATA_UPDATE, this.dataUpdateListener);
+        this.siteTableComponent.unbindEvents();
         if (this.activeTimer) {
             clearTimeout(this.activeTimer);
             this.activeTimer = undefined;

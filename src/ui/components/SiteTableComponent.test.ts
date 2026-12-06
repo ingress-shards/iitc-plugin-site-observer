@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fromString as instantFromString } from "temporal-polyfill/fns/Instant";
+import { UITrigger } from "../../types/ObserverEvents.js";
 import { SiteTableComponent } from "./SiteTableComponent.js";
 import type { SiteStateManager } from "../../db/SiteStateManager.js";
 import {
@@ -244,6 +245,9 @@ describe("SiteTableComponent.render status phases", () => {
         const activeHtml = await component.render(sitesByDate, { selectedDate: "2026-11-21", openSites: {} });
         expect(activeHtml).toContain("phase-active");
         expect(activeHtml).toContain("Active · 1h 50m");
+        expect(activeHtml).toContain('<span class="faction-enl">ENL: 0</span>');
+        expect(activeHtml).toContain('<span class="faction-res">RES: 0</span>');
+        expect(activeHtml).not.toContain('style="color:');
 
         // 17:09:58 AWST (09:09:58 UTC): stationary post-jump period before 21:00 despawn
         vi.setSystemTime(instantFromString("2026-11-21T09:09:58Z").epochMilliseconds);
@@ -251,6 +255,38 @@ describe("SiteTableComponent.render status phases", () => {
         expect(completeHtml).toContain("phase-complete");
         expect(completeHtml).toContain(">Complete<");
         expect(completeHtml).not.toContain("phase-active");
+    });
+});
+
+describe("SiteTableComponent.bindEvents / unbindEvents", () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it("removes previous window listener when rebinding and on unbindEvents", () => {
+        const addEventListener = vi.fn();
+        const removeEventListener = vi.fn();
+        vi.stubGlobal("window", { addEventListener, removeEventListener });
+
+        const registry = createMockRegistry();
+        const stubDataManager = { get: vi.fn() } as unknown as SiteStateManager;
+        const component = new SiteTableComponent(stubDataManager, registry, vi.fn(), vi.fn());
+        const $container = { on: vi.fn() } as unknown as JQuery;
+
+        component.bindEvents($container);
+        expect(addEventListener).toHaveBeenCalledTimes(1);
+        const firstListener = addEventListener.mock.calls[0]?.[1];
+        expect(addEventListener.mock.calls[0]?.[0]).toBe(UITrigger.UPDATE_SITE_STATUS);
+
+        component.bindEvents($container);
+        expect(removeEventListener).toHaveBeenCalledTimes(1);
+        expect(removeEventListener).toHaveBeenCalledWith(UITrigger.UPDATE_SITE_STATUS, firstListener);
+        expect(addEventListener).toHaveBeenCalledTimes(2);
+        const secondListener = addEventListener.mock.calls[1]?.[1];
+
+        component.unbindEvents();
+        expect(removeEventListener).toHaveBeenCalledTimes(2);
+        expect(removeEventListener).toHaveBeenLastCalledWith(UITrigger.UPDATE_SITE_STATUS, secondListener);
     });
 });
 

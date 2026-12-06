@@ -8,7 +8,6 @@ import {
     formatSiteStatus,
     renderSiteMarker,
     calculateBoundingBoxDimensions,
-    ALIGNMENT_COLORS,
     roundToDecimalPlaces,
     renderScoringTable,
     MS_PER_MINUTE
@@ -89,6 +88,8 @@ export class SiteTableComponent {
 
         return groups;
     }
+
+    private statusUpdateListener?: () => void;
 
     constructor(
         private dataManager: SiteStateManager,
@@ -198,11 +199,10 @@ export class SiteTableComponent {
                         }
                     }
 
-                    scoreSummaryHtml = (
-                        `<span style="color: ${ALIGNMENT_COLORS.ENL};">ENL: ${formatPoints(ptsENL)}</span>` +
-                        ` / ` +
-                        `<span style="color: ${ALIGNMENT_COLORS.RES};">RES: ${formatPoints(ptsRES)}</span>`
-                    );
+                    scoreSummaryHtml =
+                        `<span class="faction-enl">ENL: ${formatPoints(ptsENL)}</span>`
+                        + ` / `
+                        + `<span class="faction-res">RES: ${formatPoints(ptsRES)}</span>`;
                 }
 
                 const isOpen = openSites[site.geocode.id] ?? false;
@@ -227,7 +227,7 @@ export class SiteTableComponent {
                         <div class="site-row-body">
                             <div class="site-row-body-inner">
                                 ${playboxHtml}
-                                ${renderScoringTable(site, siteState)}
+                                ${renderScoringTable(site, siteState, this.registry.getSeasonEvent(site.geocode.id)?.mechanics.shards?.scoring)}
                             </div>
                         </div>
                     </div>
@@ -246,15 +246,25 @@ export class SiteTableComponent {
             `;
     }
 
+    public unbindEvents(): void {
+        if (!this.statusUpdateListener) return;
+        window.removeEventListener(UITrigger.UPDATE_SITE_STATUS, this.statusUpdateListener);
+        this.statusUpdateListener = undefined;
+    }
+
     public bindEvents($container: JQuery): void {
+        this.unbindEvents();
+
         const win = window as unknown as {
             map?: L.Map;
             android?: { switchToPane?: (id: string) => void };
             isSmartphone?: () => boolean;
             show?: (paneId: string) => void;
+            $?: JQueryStatic;
+            jQuery?: JQueryStatic;
         };
 
-        window.addEventListener(UITrigger.UPDATE_SITE_STATUS, () => {
+        this.statusUpdateListener = () => {
             $container.find(".site-row").each((_, element) => {
                 const $row = $(element);
                 const siteId = $row.data("site-id") as string;
@@ -272,7 +282,8 @@ export class SiteTableComponent {
                     $badge.attr("class", `site-status-badge phase-${phaseKey}`).html(statusText);
                 }
             });
-        });
+        };
+        window.addEventListener(UITrigger.UPDATE_SITE_STATUS, this.statusUpdateListener);
 
         $container.on("click", ".site-row-header", (event) => {
             const $siteRow = $(event.currentTarget).closest(".site-row");
@@ -319,8 +330,8 @@ export class SiteTableComponent {
 
                 // On mobile, switch view back to the map to see the centered site
                 if (win.isSmartphone?.()) {
-                    const jq = ((window as any).$ ?? (window as any).jQuery) as JQueryStatic;
-                    jq("#site-observer").addClass("is-hidden").hide().remove();
+                    const jq = win.$ ?? win.jQuery;
+                    jq?.("#site-observer").addClass("is-hidden").hide().remove();
 
                     if (typeof win.show === "function") {
                         win.show("map");
