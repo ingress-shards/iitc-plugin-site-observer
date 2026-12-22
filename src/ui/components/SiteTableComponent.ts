@@ -8,16 +8,48 @@ import {
     formatSiteStatus,
     renderSiteMarker,
     calculateBoundingBoxDimensions,
-    roundToDecimalPlaces,
-    renderScoringTable,
+    getSiteScore,
+    renderSiteSummaryTable,
     MS_PER_MINUTE
 } from "@ingress-shards/ingress-events-core";
-import type { SiteConfig, SiteState, ConfigRegistry } from "@ingress-shards/ingress-events-core";
+import type { SiteConfig, SiteState, ConfigRegistry, FactionCounts } from "@ingress-shards/ingress-events-core";
 import { SiteStateManager } from "../../db/SiteStateManager";
 import type { ViewState } from "../ObserverView.js";
 import { UITrigger } from "../../types/ObserverEvents";
 
-const formatPoints = (value: number) => roundToDecimalPlaces(value, 1).toString();
+const formatFactionSummary = (totals: FactionCounts): string => {
+    const enlightened = totals.ENL ?? 0;
+    const resistance = totals.RES ?? 0;
+    const machina = totals.MAC ?? 0;
+    let html = `<span class="faction-enl">ENL: ${enlightened}</span> / <span class="faction-res">RES: ${resistance}</span>`;
+    if (machina > 0) {
+        html += ` / <span class="faction-mac">MAC: ${machina}</span>`;
+    }
+    return html;
+};
+
+const renderSiteSummary = (siteState?: SiteState): string => {
+    const scores = getSiteScore(siteState);
+    if (scores) {
+        return formatFactionSummary(scores);
+    }
+
+    const analysis = siteState?.analysis;
+    if (!analysis) {
+        return "";
+    }
+
+    const jumps = analysis.statistics?.telemetry.jumps;
+    const hasPositiveJumps = (jumps?.ENL ?? 0) > 0 || (jumps?.RES ?? 0) > 0 || (jumps?.MAC ?? 0) > 0;
+    const hasJumpWindows = Object.values(analysis.waves).some(
+        (wave) => wave.shardJumpWindows.length > 0,
+    );
+    if (!hasPositiveJumps && !hasJumpWindows) {
+        return "";
+    }
+
+    return `Jumps: ${formatFactionSummary(jumps ?? {})}`;
+};
 
 export interface DateOptionGroup {
     label: string;
@@ -185,25 +217,9 @@ export class SiteTableComponent {
                     ({ sitePhase, fromMs, toMs } = this.getSiteStatus(site));
                 }
 
-                let scoreSummaryHtml = '';
-                if([SitePhase.Active, SitePhase.Processing, SitePhase.Complete].includes(sitePhase)) {
-                    let ptsENL = 0;
-                    let ptsRES = 0;
-                    if (siteState?.analysis?.seasonPointsResult) {
-                        ptsENL = siteState.analysis.seasonPointsResult.points?.ENL ?? 0;
-                        ptsRES = siteState.analysis.seasonPointsResult.points?.RES ?? 0;
-                    } else if (siteState?.analysis?.waves) {
-                        for (const wave of Object.values(siteState.analysis.waves)) {
-                            ptsENL += wave.points?.total?.ENL ?? 0;
-                            ptsRES += wave.points?.total?.RES ?? 0;
-                        }
-                    }
-
-                    scoreSummaryHtml =
-                        `<span class="faction-enl">ENL: ${formatPoints(ptsENL)}</span>`
-                        + ` / `
-                        + `<span class="faction-res">RES: ${formatPoints(ptsRES)}</span>`;
-                }
+                const siteSummaryHtml = [SitePhase.Active, SitePhase.Processing, SitePhase.Complete].includes(sitePhase)
+                    ? renderSiteSummary(siteState)
+                    : "";
 
                 const isOpen = openSites[site.geocode.id] ?? false;
                 const phaseKey = SitePhase[sitePhase]?.toLowerCase() ?? "unknown";
@@ -220,14 +236,14 @@ export class SiteTableComponent {
                                 <span class="site-label" title="${site.geocode.name}">${site.geocode.name}</span>
                             </div>
                             <div class="site-header-secondary">
-                                <span class="score-summary-block">${scoreSummaryHtml}</span>
+                                <span class="site-summary-block">${siteSummaryHtml}</span>
                                 <span class="site-status-badge phase-${phaseKey}">${formatSiteStatus({ phase: sitePhase, fromMs, toMs })}</span>
                             </div>
                         </div>
                         <div class="site-row-body">
                             <div class="site-row-body-inner">
                                 ${playboxHtml}
-                                ${renderScoringTable(site, siteState, this.registry.getSeasonEvent(site.geocode.id)?.mechanics.shards?.scoring)}
+                                ${renderSiteSummaryTable(site, siteState, this.registry.getSeasonEvent(site.geocode.id)?.mechanics.shards?.scoring)}
                             </div>
                         </div>
                     </div>

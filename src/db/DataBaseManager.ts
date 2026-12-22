@@ -4,7 +4,7 @@ import type { SiteState, SiteTelemetry } from "@ingress-shards/ingress-events-co
 import type { MyDatabaseSchema } from "./Schema";
 
 const DB_NAME = process.env.DATABASE_NAME;
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 const LEGACY_SITE_RECORD_STORE = "site-record";
 
@@ -19,13 +19,13 @@ export interface LegacySiteRecord extends Omit<SiteState, "telemetry"> {
 }
 
 /**
- * Normalizes a legacy v1 IndexedDB record (`observations`) into the v2 `SiteState` (`telemetry`) shape.
+ * Normalises a legacy v1/v2 IndexedDB record (`observations` → `telemetry`) and strips
+ * stale `analysis`, which is derived in memory by `SiteStateManager` rather than persisted.
  */
 export const migrateLegacySiteRecord = (record: LegacySiteRecord): SiteState => {
-    const { observations, telemetry, ...rest } = record;
-    const resolvedTelemetry = telemetry ?? observations;
+    const resolvedTelemetry = record.telemetry ?? record.observations;
     return {
-        ...rest,
+        metadata: record.metadata,
         ...(resolvedTelemetry !== undefined && { telemetry: resolvedTelemetry }),
     };
 };
@@ -61,6 +61,24 @@ export const getDatabase = async () => {
                         } else {
                             rawDatabase.deleteObjectStore(LEGACY_SITE_RECORD_STORE);
                             console.log(`[Site Observer: DB] Migrated ${migratedCount} legacy site record(s) to '${ACTIVE_STORES.SITE_STATE}'.`);
+                        }
+                    });
+                } else if (oldVersion > 0 && oldVersion < 3) {
+                    const targetStore = rawTransaction.objectStore(ACTIVE_STORES.SITE_STATE);
+                    const cursorRequest = targetStore.openCursor();
+                    let cleanedCount = 0;
+
+                    cursorRequest.addEventListener("success", () => {
+                        const cursor = cursorRequest.result;
+                        if (cursor) {
+                            const state = cursor.value as LegacySiteRecord;
+                            if (state.analysis !== undefined) {
+                                cursor.update(migrateLegacySiteRecord(state));
+                                cleanedCount++;
+                            }
+                            cursor.continue();
+                        } else if (cleanedCount > 0) {
+                            console.log(`[Site Observer: DB] Cleared stale analysis from ${cleanedCount} site record(s) for re-analysis.`);
                         }
                     });
                 }

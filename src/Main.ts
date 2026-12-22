@@ -6,10 +6,9 @@ import seasonGeocode from "@ingress-shards/ingress-events-core/conf/recent/seaso
 import {
     bindTooltips,
     ConfigRegistry,
-    createGoalScoringTooltipResolver,
-    createLinkScoringTooltipResolver,
-    createWaveTooltipResolver,
+    createSiteSummaryTooltipResolvers,
     getOrnamentIdsByTag,
+    SiteStateAnalyser,
     type EventBlueprints,
     type SeasonGeocode,
     type SeasonManifest,
@@ -67,7 +66,7 @@ class SiteObserver implements Plugin.Class {
             seasonGeocode as SeasonGeocode
         );
 
-        this.siteStateManager = new SiteStateManager();
+        this.siteStateManager = new SiteStateManager(new SiteStateAnalyser(this.configRegistry));
         this.shardJumpDataManager = new ShardJumpDataManager();
 
         this.shardObserver = new ShardObserver(this.shardJumpDataManager);
@@ -109,11 +108,7 @@ class SiteObserver implements Plugin.Class {
         }
 
         const getSiteState = (siteId: SiteId) => this.siteStateManager.get(siteId);
-        bindTooltips({
-            wave: createWaveTooltipResolver(this.configRegistry, getSiteState),
-            goals: createGoalScoringTooltipResolver(this.configRegistry, getSiteState),
-            links: createLinkScoringTooltipResolver(this.configRegistry, getSiteState),
-        });
+        bindTooltips(createSiteSummaryTooltipResolvers(this.configRegistry, getSiteState));
     }
 
     private isSmartphone(): boolean {

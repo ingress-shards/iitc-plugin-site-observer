@@ -366,7 +366,7 @@
     margin-left: auto;
 }
 
-.score-summary-block:not(:empty) {
+.site-summary-block:not(:empty) {
     font-size: var(--font-size-xs, 0.75rem);
     color: #bbb;
     white-space: nowrap;
